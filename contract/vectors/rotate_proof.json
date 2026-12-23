@@ -1,0 +1,7 @@
+{
+  "device_id": "22222222-2222-4222-8222-222222222222",
+  "new_seed_hex": "5096132bcf7a757fd7706070c2044ee9805d0397376e89061fc3dbf669a92e2e",
+  "new_public_key": "QFE-EnYlabJnyDgVDKabVZDgss4Mhea0GdFF75YHMY4",
+  "message": "DT1-ROTATE\n22222222-2222-4222-8222-222222222222\nQFE-EnYlabJnyDgVDKabVZDgss4Mhea0GdFF75YHMY4",
+  "new_key_proof": "iNfl00KrM-s-3EyCTMioLNbKqKSPPV3S9KruPwOTE0qlFJOmzwdk_lKk-sm6bIuQWhtJDSGQn-6dxunHzT2BBw"
+}

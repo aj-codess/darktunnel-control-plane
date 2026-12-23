@@ -1,0 +1,63 @@
+{
+  "valid": [
+    {
+      "id": 1,
+      "type": "device.revoked",
+      "created_at": "2026-12-19T10:33:00Z",
+      "data": {
+        "reason": "owner_revoked"
+      }
+    },
+    {
+      "id": 2,
+      "type": "session.terminate",
+      "created_at": "2026-12-19T10:33:00Z",
+      "data": {
+        "session_id": "11111111-1111-4111-8111-111111111111"
+      }
+    },
+    {
+      "id": 3,
+      "type": "grants.revoke_user",
+      "created_at": "2026-12-19T10:33:00Z",
+      "data": {
+        "user_id": "11111111-1111-4111-8111-111111111111",
+        "reason": "share_revoked"
+      }
+    },
+    {
+      "id": 4,
+      "type": "policy.refresh",
+      "created_at": "2026-12-19T10:33:00Z",
+      "data": {}
+    }
+  ],
+  "invalid": [
+    {
+      "id": 0,
+      "type": "policy.refresh",
+      "created_at": "2026-12-19T10:33:00Z",
+      "data": {}
+    },
+    {
+      "id": 5,
+      "type": "run.command",
+      "created_at": "2026-12-19T10:33:00Z",
+      "data": {}
+    },
+    {
+      "id": 6,
+      "type": "session.terminate",
+      "created_at": "2026-12-19T10:33:00Z",
+      "data": {}
+    },
+    {
+      "id": 7,
+      "type": "device.revoked",
+      "created_at": "2026-12-19T10:33:00Z",
+      "data": {
+        "cmd": "rm -rf /"
+      }
+    }
+  ]
+}

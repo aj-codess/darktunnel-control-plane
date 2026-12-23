@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://darktunnel.invalid/contract/v1/host-messages.schema.json",
+  "title": "Host -> client terminal control messages (text frames)",
+  "oneOf": [
+    {
+      "title": "terminal.ready",
+      "type": "object", "additionalProperties": false,
+      "required": ["v", "type", "session_id", "cols", "rows", "shell", "attached_as", "replay", "limits", "server_time"],
+      "properties": {
+        "v": {"const": 1}, "type": {"const": "terminal.ready"},
+        "session_id": {"type": "string", "format": "uuid"},
+        "cols": {"type": "integer", "minimum": 1, "maximum": 500},
+        "rows": {"type": "integer", "minimum": 1, "maximum": 200},
+        "shell": {"type": "string", "maxLength": 64, "description": "Label only (e.g. bash), never a path or environment."},
+        "attached_as": {"enum": ["new", "resumed"]},
+        "replay": {
+          "type": "object", "additionalProperties": false,
+          "required": ["bytes", "dropped_bytes"],
+          "properties": {"bytes": {"type": "integer", "minimum": 0}, "dropped_bytes": {"type": "integer", "minimum": 0}}
+        },
+        "limits": {
+          "type": "object", "additionalProperties": false,
+          "required": ["max_input_bytes"],
+          "properties": {"max_input_bytes": {"type": "integer", "const": 65536}}
+        },
+        "server_time": {"type": "string", "format": "date-time"}
+      }
+    },
+    {
+      "title": "terminal.exit",
+      "type": "object", "additionalProperties": false,
+      "required": ["v", "type", "exit_code", "signal", "reason"],
+      "properties": {
+        "v": {"const": 1}, "type": {"const": "terminal.exit"},
+        "exit_code": {"type": ["integer", "null"]},
+        "signal": {"type": ["string", "null"], "maxLength": 16},
+        "reason": {"enum": ["exited", "terminated", "idle_timeout", "max_duration", "revoked", "lost", "detach_expired"]}
+      }
+    },
+    {
+      "title": "terminal.error",
+      "type": "object", "additionalProperties": false,
+      "required": ["v", "type", "code", "message", "fatal"],
+      "properties": {
+        "v": {"const": 1}, "type": {"const": "terminal.error"},
+        "code": {"enum": ["invalid_message", "grant_invalid", "grant_expired", "grant_replayed", "forbidden", "session_not_found", "quota_exceeded", "rate_limited", "superseded", "cp_unreachable", "internal"]},
+        "message": {"type": "string", "maxLength": 200},
+        "fatal": {"type": "boolean"}
+      }
+    },
+    {
+      "title": "terminal.pong",
+      "type": "object", "additionalProperties": false,
+      "required": ["v", "type", "t"],
+      "properties": {"v": {"const": 1}, "type": {"const": "terminal.pong"}, "t": {"type": "integer", "minimum": 0}}
+    }
+  ]
+}

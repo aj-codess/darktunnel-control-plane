@@ -1,0 +1,70 @@
+{
+  "valid": [
+    {
+      "v": 1,
+      "type": "terminal.attach",
+      "grant": "eyJhbGciOiJFZERTQSJ9.eyJhIjoxfQ.c2lnAAAAAAAAAA",
+      "cols": 80,
+      "rows": 24
+    },
+    {
+      "v": 1,
+      "type": "terminal.resize",
+      "cols": 200,
+      "rows": 50
+    },
+    {
+      "v": 1,
+      "type": "terminal.detach"
+    },
+    {
+      "v": 1,
+      "type": "terminal.terminate"
+    },
+    {
+      "v": 1,
+      "type": "terminal.ping",
+      "t": 1800000000
+    },
+    {
+      "v": 1,
+      "type": "terminal.input",
+      "data": "ls -la\n"
+    }
+  ],
+  "invalid": [
+    {
+      "v": 2,
+      "type": "terminal.detach"
+    },
+    {
+      "v": 1,
+      "type": "terminal.attach",
+      "grant": "notajwt",
+      "cols": 80,
+      "rows": 24
+    },
+    {
+      "v": 1,
+      "type": "terminal.resize",
+      "cols": 0,
+      "rows": 24
+    },
+    {
+      "v": 1,
+      "type": "terminal.resize",
+      "cols": 80,
+      "rows": 201
+    },
+    {
+      "v": 1,
+      "type": "terminal.terminate",
+      "force": true
+    },
+    {
+      "v": 1,
+      "type": "terminal.exec",
+      "cmd": "id"
+    }
+  ]
+}

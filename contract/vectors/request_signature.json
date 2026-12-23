@@ -1,0 +1,30 @@
+{
+  "description": "X-DT-Signature = b64url(Ed25519(device_priv, canonical_string)). Body hashed as exact raw bytes.",
+  "device_seed_hex": "12734890702d2d0b79ce91b392fe27c83212af9f6ca1084e1b66cd9a2ca79fd9",
+  "device_public_key": "cHUG5hPl0kpDCB-VWECU8ZPZIvcyvbTF8nrxZOV-jd8",
+  "fingerprint": "eb0b f42c 24ec ebde 0b94",
+  "fingerprint_no_spaces": "eb0bf42c24ecebde0b94",
+  "device_id": "22222222-2222-4222-8222-222222222222",
+  "cases": [
+    {
+      "method": "POST",
+      "path": "/api/v1/host/devices/heartbeat",
+      "body": "{\"agent_version\":\"1.0.0\",\"uptime_s\":42}",
+      "timestamp": 1800000000,
+      "nonce": "AAECAwQFBgcICQoLDA0ODw",
+      "body_sha256_hex": "d7cb2c74fe33c22f024529f79b0fb68e9516a4d92d5e713093585d37535f2fd9",
+      "canonical_string": "DT1\nPOST\n/api/v1/host/devices/heartbeat\n1800000000\nAAECAwQFBgcICQoLDA0ODw\nd7cb2c74fe33c22f024529f79b0fb68e9516a4d92d5e713093585d37535f2fd9",
+      "signature": "DVc_0qLNYYkbPJGfDzcoB8uATl1MwbLZs39q5g79VDkdEsup7x-0pYGgCdTxsJNwnOWdM0WoBw1Dhy3CivsVBg"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/host/devices/enroll?x=1&y=a%20b",
+      "body": "",
+      "timestamp": 1800000000,
+      "nonce": "EBESExQVFhcYGRobHB0eHw",
+      "body_sha256_hex": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "canonical_string": "DT1\nGET\n/api/v1/host/devices/enroll?x=1&y=a%20b\n1800000000\nEBESExQVFhcYGRobHB0eHw\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "signature": "ohBPvz5TJFfWsmT0035k564fgvZBVtH6Kw913qEwz2sEMNs6egyXEHj7SwXrUcN6bu2iNd4efpMG_IaGURFHCA"
+    }
+  ]
+}

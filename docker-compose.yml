@@ -1,0 +1,49 @@
+# Local/dev and single-host deployments. PostgreSQL is NOT published to the host; only the app port is.
+# Usage:  cp .env.example .env  (edit)  &&  mkdir -p secrets && npm run keys:generate -- --out secrets/signing-key.pem
+#         docker compose run --rm migrate && docker compose up -d app
+services:
+  db:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: darktunnel
+      POSTGRES_DB: darktunnel
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets: [db_password]
+    volumes: [dbdata:/var/lib/postgresql/data]
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U darktunnel -d darktunnel"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    # intentionally no `ports:`
+  migrate:
+    build: .
+    profiles: [tools]
+    env_file: .env
+    command: ["node", "dist/scripts/migrate.js"]
+    depends_on: { db: { condition: service_healthy } }
+    networks: [backend]
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    ports: ["127.0.0.1:3000:3000"]   # put a TLS reverse proxy in front (docs/DEPLOYMENT.md)
+    depends_on: { db: { condition: service_healthy } }
+    secrets:
+      - source: signing_key
+        target: signing-key.pem
+        mode: 0400
+        uid: "10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [backend]
+secrets:
+  db_password: { file: ./secrets/db_password }
+  signing_key: { file: ./secrets/signing-key.pem }
+volumes:
+  dbdata: {}
+networks:
+  backend: {}

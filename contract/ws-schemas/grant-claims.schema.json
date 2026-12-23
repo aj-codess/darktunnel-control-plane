@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://darktunnel.invalid/contract/v1/grant-claims.schema.json",
+  "title": "Terminal grant JWT claims (typ dt-grant+jwt, alg EdDSA). Additional rule not expressible here: exp - iat <= 120 and nbf == iat.",
+  "type": "object", "additionalProperties": false,
+  "required": ["iss", "aud", "sub", "jti", "iat", "nbf", "exp", "device_id", "user_id", "session_id", "kind", "cap", "role", "cols", "rows", "pv"],
+  "properties": {
+    "iss": {"type": "string", "minLength": 1, "maxLength": 256},
+    "aud": {"type": "string", "pattern": "^dt-host:[0-9a-fA-F-]{36}$"},
+    "sub": {"type": "string", "format": "uuid"},
+    "jti": {"type": "string", "pattern": "^[A-Za-z0-9_-]{16,64}$"},
+    "iat": {"type": "integer", "minimum": 0},
+    "nbf": {"type": "integer", "minimum": 0},
+    "exp": {"type": "integer", "minimum": 0},
+    "device_id": {"type": "string", "format": "uuid"},
+    "user_id": {"type": "string", "format": "uuid"},
+    "session_id": {"type": "string", "format": "uuid"},
+    "kind": {"enum": ["initial", "reconnect"]},
+    "cap": {"type": "array", "items": {"const": "terminal.rw"}, "minItems": 1, "maxItems": 1},
+    "role": {"enum": ["owner", "operator"]},
+    "cols": {"type": "integer", "minimum": 1, "maximum": 500},
+    "rows": {"type": "integer", "minimum": 1, "maximum": 200},
+    "cwd": {"type": "string", "minLength": 1, "maxLength": 1024},
+    "pv": {"type": "integer", "minimum": 1}
+  }
+}

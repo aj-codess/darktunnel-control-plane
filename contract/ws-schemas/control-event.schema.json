@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://darktunnel.invalid/contract/v1/control-event.schema.json",
+  "title": "Control event delivered in heartbeat responses",
+  "type": "object", "additionalProperties": false,
+  "required": ["id", "type", "created_at", "data"],
+  "properties": {
+    "id": {"type": "integer", "minimum": 1},
+    "type": {"enum": ["device.revoked", "session.terminate", "grants.revoke_user", "policy.refresh"]},
+    "created_at": {"type": "string", "format": "date-time"},
+    "data": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "reason": {"type": "string", "maxLength": 120},
+        "session_id": {"type": "string", "format": "uuid"},
+        "user_id": {"type": "string", "format": "uuid"}
+      }
+    }
+  },
+  "allOf": [
+    {"if": {"properties": {"type": {"const": "session.terminate"}}}, "then": {"properties": {"data": {"required": ["session_id"]}}}},
+    {"if": {"properties": {"type": {"const": "grants.revoke_user"}}}, "then": {"properties": {"data": {"required": ["user_id"]}}}}
+  ]
+}

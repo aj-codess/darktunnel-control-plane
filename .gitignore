@@ -1,0 +1,8 @@
+node_modules
+dist
+.env
+secrets/
+*.pem
+coverage
+backups/
+.dev/

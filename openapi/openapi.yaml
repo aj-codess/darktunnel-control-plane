@@ -1,0 +1,1743 @@
+openapi: 3.1.0
+info:
+  title: DarkTunnel Control Plane API
+  version: 1.0.0
+  summary: Accounts, device registry, sharing, terminal-session authorization, host control.
+  description: |
+    Contract v1.0.0 (frozen). Human explanation lives in `CONTRACT.md`; where this file and
+    CONTRACT.md disagree, CONTRACT.md semantics win and this file must be fixed.
+
+    The control plane never executes commands and never proxies terminal bytes.
+    All paths are relative to the server base `/api/v1`. The signed-request canonical string
+    for `/host/*` includes the full `/api/v1` prefix.
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: http://localhost:3000/api/v1
+    description: Local development
+  - url: https://cp.example.com/api/v1
+    description: Production placeholder
+tags:
+  - name: auth
+  - name: me
+  - name: devices
+  - name: sharing
+  - name: terminal
+  - name: workspaces
+  - name: audit
+  - name: host
+  - name: ops
+security:
+  - cookieAuth: []
+    csrfHeader: []
+
+paths:
+  /auth/register:
+    post:
+      tags: [auth]
+      operationId: registerUser
+      summary: Register an account (sends verification email)
+      description: |
+        Always returns 201. If the email already exists a placeholder user (random id,
+        `email_verified:false`) is returned and the existing owner is notified by email.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '201':
+          description: Registered
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserEnvelope' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /auth/verify-email:
+    post:
+      tags: [auth]
+      operationId: verifyEmail
+      summary: Verify email with single-use token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TokenRequest' }
+      responses:
+        '204': { description: Verified }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/resend-verification:
+    post:
+      tags: [auth]
+      operationId: resendVerification
+      summary: Resend verification email (always 202, no enumeration)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmailRequest' }
+      responses:
+        '202': { description: Accepted regardless of whether the account exists }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      summary: Log in; sets dt_access, dt_refresh and dt_csrf cookies
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Logged in
+          headers:
+            Set-Cookie:
+              description: dt_access (HttpOnly), dt_refresh (HttpOnly, Path=/api/v1/auth), dt_csrf (readable).
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SessionResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      summary: Log out current login session and clear cookies
+      responses:
+        '204': { description: Logged out }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /auth/refresh:
+    post:
+      tags: [auth]
+      operationId: refreshSession
+      summary: Rotate refresh token and issue a new access token
+      description: Uses the `dt_refresh` cookie. Reuse of a rotated token revokes the session family.
+      security:
+        - csrfHeader: []
+          refreshCookie: []
+      responses:
+        '200':
+          description: Rotated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SessionResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/password-reset/request:
+    post:
+      tags: [auth]
+      operationId: requestPasswordReset
+      summary: Request a password reset email (always 202)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmailRequest' }
+      responses:
+        '202': { description: Accepted regardless of whether the account exists }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/password-reset/confirm:
+    post:
+      tags: [auth]
+      operationId: confirmPasswordReset
+      summary: Set a new password using a reset token (revokes all login sessions)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PasswordResetConfirmRequest' }
+      responses:
+        '204': { description: Password changed }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/reauth:
+    post:
+      tags: [auth]
+      operationId: reauthenticate
+      summary: Re-enter password to mark the login session fresh for 5 minutes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReauthRequest' }
+      responses:
+        '200':
+          description: Session is fresh
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReauthResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /me:
+    get:
+      tags: [me]
+      operationId: getMe
+      summary: Current user
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MeResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /me/password:
+    post:
+      tags: [me]
+      operationId: changePassword
+      summary: Change password (requires fresh reauth); revokes other login sessions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChangePasswordRequest' }
+      responses:
+        '204': { description: Changed }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /me/sessions:
+    get:
+      tags: [me]
+      operationId: listLoginSessions
+      summary: Active login sessions of the current user
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Login sessions
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginSessionPage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /me/sessions/revoke-others:
+    post:
+      tags: [me]
+      operationId: revokeOtherLoginSessions
+      summary: Sign out every login session except the current one (requires fresh reauth)
+      responses:
+        '200':
+          description: Revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [revoked]
+                properties:
+                  revoked: { type: integer, minimum: 0 }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /me/sessions/{loginSessionId}:
+    parameters:
+      - $ref: '#/components/parameters/LoginSessionId'
+    delete:
+      tags: [me]
+      operationId: revokeLoginSession
+      summary: Revoke one of the caller's login sessions
+      responses:
+        '204': { description: Revoked }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /me/invitations:
+    get:
+      tags: [me, sharing]
+      operationId: listMyInvitations
+      summary: Pending share invitations addressed to the caller
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Pending invitations
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InvitationPage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /me/terminal-sessions:
+    get:
+      tags: [me, terminal]
+      operationId: listMyTerminalSessions
+      summary: Caller's own terminal sessions across devices (for refresh/reconnect)
+      parameters:
+        - name: scope
+          in: query
+          schema: { type: string, enum: [live, all], default: live }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Sessions
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TerminalSessionPage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /me/audit-events:
+    get:
+      tags: [me, audit]
+      operationId: listMyAuditEvents
+      summary: Security-relevant events for the caller's account
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Audit events
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditEventPage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /shares/{shareId}/accept:
+    parameters:
+      - $ref: '#/components/parameters/ShareId'
+    post:
+      tags: [sharing]
+      operationId: acceptShare
+      summary: Accept a pending invitation
+      responses:
+        '200':
+          description: Accepted; the now-accessible device
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Device' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/Gone' }
+  /shares/{shareId}/decline:
+    parameters:
+      - $ref: '#/components/parameters/ShareId'
+    post:
+      tags: [sharing]
+      operationId: declineShare
+      summary: Decline a pending invitation
+      responses:
+        '204': { description: Declined }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /devices:
+    get:
+      tags: [devices]
+      operationId: listDevices
+      summary: Devices the caller owns or has an active share for
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Devices
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DevicePage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /devices/claim/preview:
+    post:
+      tags: [devices]
+      operationId: previewDeviceClaim
+      summary: Look up a pairing code without consuming it (for ownership confirmation)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PairingCodeRequest' }
+      responses:
+        '200':
+          description: Pending device details to compare against the host console
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClaimPreview' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /devices/claim:
+    post:
+      tags: [devices]
+      operationId: claimDevice
+      summary: Claim a device with its pairing code (single use)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClaimRequest' }
+      responses:
+        '201':
+          description: Device claimed; caller is owner
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Device' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /devices/{deviceId}:
+    parameters:
+      - $ref: '#/components/parameters/DeviceId'
+    get:
+      tags: [devices]
+      operationId: getDevice
+      summary: Device details (fields filtered by role)
+      responses:
+        '200':
+          description: Device
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Device' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [devices]
+      operationId: updateDevice
+      summary: Rename device and/or change policy (owner only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeviceUpdateRequest' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Device' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [devices]
+      operationId: revokeDevice
+      summary: Revoke/unregister device (owner only, fresh reauth required)
+      description: Device becomes `revoked`, live sessions are terminated, grants revoked. Not a silent delete.
+      responses:
+        '200':
+          description: Revoked device
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Device' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /devices/{deviceId}/shares:
+    parameters:
+      - $ref: '#/components/parameters/DeviceId'
+    post:
+      tags: [sharing]
+      operationId: createShare
+      summary: Invite an existing verified user (owner only, fresh reauth required)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShareCreateRequest' }
+      responses:
+        '201':
+          description: Invitation created (status pending)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Share' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    get:
+      tags: [sharing]
+      operationId: listShares
+      summary: Shares on a device (owner only)
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Shares
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SharePage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /devices/{deviceId}/shares/{shareId}:
+    parameters:
+      - $ref: '#/components/parameters/DeviceId'
+      - $ref: '#/components/parameters/ShareId'
+    delete:
+      tags: [sharing]
+      operationId: revokeShare
+      summary: Revoke a share and terminate that user's live sessions (owner only, fresh reauth)
+      responses:
+        '204': { description: Revoked }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /devices/{deviceId}/terminal-grants:
+    parameters:
+      - $ref: '#/components/parameters/DeviceId'
+    post:
+      tags: [terminal]
+      operationId: createTerminalGrant
+      summary: Create a terminal session and an initial single-use grant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TerminalGrantRequest' }
+      responses:
+        '201':
+          description: Session created in `starting`, with signed grant
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TerminalGrantResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /devices/{deviceId}/terminal-sessions:
+    parameters:
+      - $ref: '#/components/parameters/DeviceId'
+    get:
+      tags: [terminal]
+      operationId: listDeviceTerminalSessions
+      summary: Sessions on a device (owner sees all, operator sees own, viewer 403)
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/TerminalSessionStatus' }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Sessions
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TerminalSessionPage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /devices/{deviceId}/audit-events:
+    parameters:
+      - $ref: '#/components/parameters/DeviceId'
+    get:
+      tags: [audit]
+      operationId: listDeviceAuditEvents
+      summary: Device access history (owner only)
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Audit events
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditEventPage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /terminal-sessions/{sessionId}/reconnect-grants:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    post:
+      tags: [terminal]
+      operationId: createReconnectGrant
+      summary: Reconnect grant for an existing session (initiating user only)
+      responses:
+        '201':
+          description: Reconnect grant
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TerminalGrantResponse' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /terminal-sessions/{sessionId}/terminate:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    post:
+      tags: [terminal]
+      operationId: terminateTerminalSession
+      summary: Request termination (initiator or device owner); host confirms asynchronously
+      responses:
+        '202':
+          description: Termination requested; session is `terminating`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TerminalSession' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /workspaces:
+    get:
+      tags: [workspaces]
+      operationId: listWorkspaces
+      summary: Caller's workspaces
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Workspaces
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkspacePage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+    post:
+      tags: [workspaces]
+      operationId: createWorkspace
+      summary: Create workspace (metadata only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WorkspaceWrite' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /workspaces/{workspaceId}:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+    get:
+      tags: [workspaces]
+      operationId: getWorkspace
+      summary: Get workspace
+      responses:
+        '200':
+          description: Workspace
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [workspaces]
+      operationId: updateWorkspace
+      summary: Replace the provided workspace fields
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WorkspacePatch' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [workspaces]
+      operationId: deleteWorkspace
+      summary: Delete workspace (does not terminate sessions)
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /signing-keys:
+    get:
+      tags: [ops]
+      operationId: listSigningKeys
+      summary: Public grant-signing keys (informational; hosts must pin keys in config)
+      security: []
+      responses:
+        '200':
+          description: Keys
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [issuer, keys]
+                properties:
+                  issuer: { type: string }
+                  keys:
+                    type: array
+                    items: { $ref: '#/components/schemas/SigningKey' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /host/devices/pairing-codes:
+    post:
+      tags: [host]
+      operationId: hostRegisterPairingCode
+      summary: Register device public key and locally generated pairing code
+      description: Signed with `X-DT-Key` (pre-enrollment). Replaces a previous pending code for the same key.
+      security:
+        - keySigned: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HostPairingCodeRequest' }
+      responses:
+        '201':
+          description: Pending device created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HostPairingCodeResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /host/devices/enroll:
+    post:
+      tags: [host]
+      operationId: hostPollEnrollment
+      summary: Poll for enrollment result (pending / enrolled / expired)
+      description: Signed with `X-DT-Key`. 410 `pairing_code_expired` when the code expired unclaimed.
+      security:
+        - keySigned: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HostEnrollRequest' }
+      responses:
+        '200':
+          description: Enrollment state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HostEnrollResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /host/devices/heartbeat:
+    post:
+      tags: [host]
+      operationId: hostHeartbeat
+      summary: Presence heartbeat; returns policy and pending control events
+      security:
+        - deviceSigned: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/HeartbeatRequest' }
+      responses:
+        '200':
+          description: Heartbeat accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HeartbeatResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /host/devices/{deviceId}/endpoint:
+    parameters:
+      - $ref: '#/components/parameters/DeviceId'
+    patch:
+      tags: [host]
+      operationId: hostUpdateEndpoint
+      summary: Publish tunnel endpoint metadata
+      security:
+        - deviceSigned: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EndpointUpdateRequest' }
+      responses:
+        '200':
+          description: Endpoint stored
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Endpoint' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /host/devices/rotate-key:
+    post:
+      tags: [host]
+      operationId: hostRotateKey
+      summary: Rotate the device key (signed by current key, proof by new key)
+      security:
+        - deviceSigned: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RotateKeyRequest' }
+      responses:
+        '200':
+          description: Rotated; subsequent requests must use the new key
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [rotated_at, fingerprint]
+                properties:
+                  rotated_at: { type: string, format: date-time }
+                  fingerprint: { $ref: '#/components/schemas/Fingerprint' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /host/terminal-sessions/{sessionId}/authorize:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    post:
+      tags: [host]
+      operationId: hostAuthorizeSession
+      summary: Atomically consume a grant jti and re-check live authorization
+      description: |
+        Called by the host after local grant verification. 200 means allowed. A refusal is 422
+        `grant_denied` with `details.reason` (e.g. `revoked`, `expired_share`, `user_disabled`,
+        `quota`, `wrong_session`) or 409 `grant_already_consumed`.
+      security:
+        - deviceSigned: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AuthorizeRequest' }
+      responses:
+        '200':
+          description: Allowed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthorizeResponse' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /host/terminal-sessions/{sessionId}/events:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    post:
+      tags: [host]
+      operationId: hostReportSessionEvent
+      summary: Report session lifecycle metadata (never terminal data)
+      security:
+        - deviceSigned: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SessionEventRequest' }
+      responses:
+        '204': { description: Recorded }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /healthz:
+    servers:
+      - url: http://localhost:3000
+    get:
+      tags: [ops]
+      operationId: getLiveness
+      summary: Liveness (root path, not under /api/v1)
+      security: []
+      responses:
+        '200':
+          description: Alive
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthStatus' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /readyz:
+    servers:
+      - url: http://localhost:3000
+    get:
+      tags: [ops]
+      operationId: getReadiness
+      summary: Readiness (DB reachable, signing key loaded; root path)
+      security: []
+      responses:
+        '200':
+          description: Ready
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthStatus' }
+        '503':
+          description: Not ready (`not_ready`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: dt_access
+      description: Opaque 15-minute access token (HttpOnly).
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: dt_refresh
+      description: Rotating refresh token (HttpOnly, Path=/api/v1/auth).
+    csrfHeader:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: Must equal the `dt_csrf` cookie on state-changing cookie-authenticated requests.
+    deviceSigned:
+      type: apiKey
+      in: header
+      name: X-DT-Signature
+      description: |
+        Ed25519 signed request (CONTRACT §3.2). Also requires headers `X-DT-Device`,
+        `X-DT-Timestamp`, `X-DT-Nonce`. Canonical string: `DT1\nMETHOD\n/api/v1/path?query\nts\nnonce\nsha256hex(body)`.
+    keySigned:
+      type: apiKey
+      in: header
+      name: X-DT-Signature
+      description: |
+        Same as deviceSigned but identifies the not-yet-enrolled device by `X-DT-Key`
+        (public key b64url) instead of `X-DT-Device`.
+
+  parameters:
+    DeviceId:
+      name: deviceId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Uuid' }
+    SessionId:
+      name: sessionId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Uuid' }
+    ShareId:
+      name: shareId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Uuid' }
+    WorkspaceId:
+      name: workspaceId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Uuid' }
+    LoginSessionId:
+      name: loginSessionId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Uuid' }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+    Cursor:
+      name: cursor
+      in: query
+      schema: { type: string, minLength: 1, maxLength: 512 }
+      description: Opaque cursor from a previous `next_cursor`.
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema: { type: string, minLength: 1, maxLength: 64 }
+
+  responses:
+    ValidationError:
+      description: 400 `validation_failed` or `bad_request`
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Unauthenticated:
+      description: 401 `unauthenticated`, `session_expired`, `invalid_credentials`, `signature_invalid`, `timestamp_skew`, `replayed_request`, `device_revoked`, `device_unknown`
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Forbidden:
+      description: 403 `forbidden`, `email_not_verified`, `account_locked`, `reauth_required`, `csrf_failed`, `origin_denied`
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    NotFound:
+      description: 404 `not_found` (also for resources with no relationship to the caller) or `user_not_found`
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Conflict:
+      description: 409 `conflict`, `idempotency_conflict`, `already_shared`, `device_offline`, `endpoint_unavailable`, `pairing_code_used`, `grant_already_consumed`, `session_not_active`
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Gone:
+      description: 410 `pairing_code_expired` or `token_expired`
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Unprocessable:
+      description: 422 `grant_denied` (details.reason)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    RateLimited:
+      description: 429 `rate_limited` or `quota_exceeded` (details.scope = user|device)
+      headers:
+        Retry-After:
+          schema: { type: integer, minimum: 0 }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    InternalError:
+      description: 500 `internal_error`
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+
+  schemas:
+    # ---------- primitives ----------
+    Uuid: { type: string, format: uuid }
+    Base64Url:
+      type: string
+      pattern: '^[A-Za-z0-9_-]+$'
+    Fingerprint:
+      type: string
+      description: First 20 hex chars of SHA-256(raw public key), as 5 groups of 4, e.g. `ab12 cd34 ef56 7890 1234`.
+      pattern: '^[0-9a-f]{4}( [0-9a-f]{4}){4}$'
+    Email: { type: string, format: email, maxLength: 254 }
+    Password: { type: string, minLength: 12, maxLength: 128 }
+    ErrorCode:
+      type: string
+      enum:
+        - validation_failed
+        - bad_request
+        - unauthenticated
+        - session_expired
+        - invalid_credentials
+        - signature_invalid
+        - timestamp_skew
+        - replayed_request
+        - device_revoked
+        - device_unknown
+        - forbidden
+        - email_not_verified
+        - account_locked
+        - reauth_required
+        - csrf_failed
+        - origin_denied
+        - not_found
+        - user_not_found
+        - conflict
+        - idempotency_conflict
+        - already_shared
+        - device_offline
+        - endpoint_unavailable
+        - pairing_code_used
+        - grant_already_consumed
+        - session_not_active
+        - pairing_code_expired
+        - token_expired
+        - grant_denied
+        - rate_limited
+        - quota_exceeded
+        - internal_error
+        - not_ready
+    ErrorEnvelope:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, request_id]
+          properties:
+            code: { $ref: '#/components/schemas/ErrorCode' }
+            message: { type: string, maxLength: 500 }
+            request_id: { type: string, maxLength: 64 }
+            details:
+              type: object
+              additionalProperties: true
+              description: Safe, non-secret. `fields` for validation_failed; `reason` for grant_denied; `scope` for quota_exceeded.
+    HealthStatus:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: { type: string, enum: [ok] }
+    Page:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        next_cursor: { type: [string, 'null'] }
+
+    # ---------- users / auth ----------
+    User:
+      type: object
+      additionalProperties: false
+      required: [id, email, display_name, email_verified, status, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        email: { $ref: '#/components/schemas/Email' }
+        display_name: { type: string, minLength: 1, maxLength: 80 }
+        email_verified: { type: boolean }
+        status: { type: string, enum: [active, disabled] }
+        created_at: { type: string, format: date-time }
+    UserEnvelope:
+      type: object
+      additionalProperties: false
+      required: [user]
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+    UserSummary:
+      type: object
+      additionalProperties: false
+      required: [id, display_name]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        display_name: { type: string, minLength: 1, maxLength: 80 }
+        email:
+          $ref: '#/components/schemas/Email'
+          description: Present only where the caller is entitled (e.g. owner viewing share invitees).
+    SessionResponse:
+      type: object
+      additionalProperties: false
+      required: [user, csrf_token, access_expires_at]
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+        csrf_token: { type: string, description: Same value as the dt_csrf cookie. }
+        access_expires_at: { type: string, format: date-time }
+    MeResponse:
+      type: object
+      additionalProperties: false
+      required: [user, mfa, login_session_id, reauth_expires_at]
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+        mfa:
+          type: object
+          additionalProperties: false
+          required: [enabled, supported]
+          properties:
+            enabled: { type: boolean, enum: [false] }
+            supported: { type: boolean, enum: [false] }
+        login_session_id: { $ref: '#/components/schemas/Uuid' }
+        reauth_expires_at:
+          type: [string, 'null']
+          format: date-time
+          description: Non-null and in the future when the login session is fresh for sensitive operations.
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: { $ref: '#/components/schemas/Email' }
+        password: { $ref: '#/components/schemas/Password' }
+        display_name: { type: string, minLength: 1, maxLength: 80 }
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: { $ref: '#/components/schemas/Email' }
+        password: { type: string, minLength: 1, maxLength: 128 }
+    EmailRequest:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email: { $ref: '#/components/schemas/Email' }
+    TokenRequest:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token: { type: string, minLength: 16, maxLength: 256 }
+    PasswordResetConfirmRequest:
+      type: object
+      additionalProperties: false
+      required: [token, new_password]
+      properties:
+        token: { type: string, minLength: 16, maxLength: 256 }
+        new_password: { $ref: '#/components/schemas/Password' }
+    ReauthRequest:
+      type: object
+      additionalProperties: false
+      required: [password]
+      properties:
+        password: { type: string, minLength: 1, maxLength: 128 }
+    ReauthResponse:
+      type: object
+      additionalProperties: false
+      required: [reauth_expires_at]
+      properties:
+        reauth_expires_at: { type: string, format: date-time }
+    ChangePasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [current_password, new_password]
+      properties:
+        current_password: { type: string, minLength: 1, maxLength: 128 }
+        new_password: { $ref: '#/components/schemas/Password' }
+    LoginSession:
+      type: object
+      additionalProperties: false
+      required: [id, created_at, last_used_at, expires_at, current]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        created_at: { type: string, format: date-time }
+        last_used_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        current: { type: boolean }
+        user_agent: { type: [string, 'null'], maxLength: 256 }
+        ip_prefix:
+          type: [string, 'null']
+          maxLength: 64
+          description: Coarse (/24 or /48 truncated) network prefix, optional.
+    LoginSessionPage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/LoginSession' }
+
+    # ---------- devices ----------
+    DeviceRole: { type: string, enum: [owner, operator, viewer] }
+    DeviceStatus: { type: string, enum: [pending, online, offline, revoked] }
+    EndpointProvider: { type: string, enum: [quick_tunnel, named_tunnel] }
+    DevicePolicy:
+      type: object
+      additionalProperties: false
+      required: [version, max_sessions_per_user, max_sessions_per_device, idle_timeout_s, max_session_s, detach_grace_s, offline_reconnect_grace_s]
+      properties:
+        version: { type: integer, minimum: 1 }
+        max_sessions_per_user: { type: integer, minimum: 1, maximum: 100, default: 10 }
+        max_sessions_per_device: { type: integer, minimum: 1, maximum: 200, default: 20 }
+        idle_timeout_s: { type: integer, minimum: 60, maximum: 86400, default: 1800 }
+        max_session_s: { type: integer, minimum: 300, maximum: 604800, default: 43200 }
+        detach_grace_s: { type: integer, minimum: 0, maximum: 86400, default: 300 }
+        offline_reconnect_grace_s: { type: integer, minimum: 0, maximum: 3600, default: 300 }
+    DevicePolicyUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        max_sessions_per_user: { type: integer, minimum: 1, maximum: 100 }
+        max_sessions_per_device: { type: integer, minimum: 1, maximum: 200 }
+        idle_timeout_s: { type: integer, minimum: 60, maximum: 86400 }
+        max_session_s: { type: integer, minimum: 300, maximum: 604800 }
+        detach_grace_s: { type: integer, minimum: 0, maximum: 86400 }
+        offline_reconnect_grace_s: { type: integer, minimum: 0, maximum: 3600 }
+    Endpoint:
+      type: object
+      additionalProperties: false
+      required: [url, ws_url, provider, dev_only, updated_at]
+      properties:
+        url: { type: string, format: uri, maxLength: 300, description: 'https origin of the tunnel, path `/`.' }
+        ws_url: { type: string, format: uri, maxLength: 320, description: 'Derived `wss://<host>/v1/terminal`.' }
+        provider: { $ref: '#/components/schemas/EndpointProvider' }
+        dev_only: { type: boolean, description: True for quick_tunnel; set by the control plane. }
+        updated_at: { type: string, format: date-time }
+    Device:
+      type: object
+      additionalProperties: false
+      required: [id, name, platform, agent_version, status, last_seen_at, created_at, role, owner, endpoint, policy, fingerprint]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        name: { type: string, minLength: 1, maxLength: 80 }
+        platform: { type: string, maxLength: 120 }
+        agent_version: { type: [string, 'null'], maxLength: 32 }
+        status: { $ref: '#/components/schemas/DeviceStatus' }
+        last_seen_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+        role: { $ref: '#/components/schemas/DeviceRole' }
+        owner: { $ref: '#/components/schemas/UserSummary' }
+        endpoint:
+          description: Null for viewers and when no endpoint is published. Operators see it; it is routing metadata, never authorization.
+          oneOf:
+            - $ref: '#/components/schemas/Endpoint'
+            - type: 'null'
+        policy:
+          description: Owner only; null for other roles.
+          oneOf:
+            - $ref: '#/components/schemas/DevicePolicy'
+            - type: 'null'
+        fingerprint:
+          description: Owner only; null for other roles.
+          oneOf:
+            - $ref: '#/components/schemas/Fingerprint'
+            - type: 'null'
+    DevicePage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/Device' }
+    DeviceUpdateRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        policy: { $ref: '#/components/schemas/DevicePolicyUpdate' }
+    PairingCodeRequest:
+      type: object
+      additionalProperties: false
+      required: [pairing_code]
+      properties:
+        pairing_code:
+          type: string
+          minLength: 10
+          maxLength: 32
+          description: As typed by the user; server normalizes (uppercase, strip `-`/space, I/L→1, O→0).
+    ClaimRequest:
+      type: object
+      additionalProperties: false
+      required: [pairing_code, name]
+      properties:
+        pairing_code: { type: string, minLength: 10, maxLength: 32 }
+        name: { type: string, minLength: 1, maxLength: 80 }
+    ClaimPreview:
+      type: object
+      additionalProperties: false
+      required: [platform, hostname, agent_version, fingerprint, expires_at]
+      properties:
+        platform: { type: string, maxLength: 120 }
+        hostname: { type: string, maxLength: 253 }
+        agent_version: { type: string, maxLength: 32 }
+        fingerprint: { $ref: '#/components/schemas/Fingerprint' }
+        expires_at: { type: string, format: date-time }
+
+    # ---------- sharing ----------
+    ShareRole: { type: string, enum: [operator, viewer] }
+    ShareStatus: { type: string, enum: [pending, active, declined, revoked, expired] }
+    ShareCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [email, role]
+      properties:
+        email: { $ref: '#/components/schemas/Email' }
+        role: { $ref: '#/components/schemas/ShareRole' }
+        expires_at: { type: [string, 'null'], format: date-time }
+    Share:
+      type: object
+      additionalProperties: false
+      required: [id, device_id, invited_email, invited_user, role, status, expires_at, created_at, accepted_at]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        device_id: { $ref: '#/components/schemas/Uuid' }
+        invited_email: { $ref: '#/components/schemas/Email' }
+        invited_user: { $ref: '#/components/schemas/UserSummary' }
+        role: { $ref: '#/components/schemas/ShareRole' }
+        status: { $ref: '#/components/schemas/ShareStatus' }
+        expires_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+        accepted_at: { type: [string, 'null'], format: date-time }
+    SharePage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/Share' }
+    Invitation:
+      type: object
+      additionalProperties: false
+      required: [share_id, device, role, invited_by, expires_at, created_at]
+      properties:
+        share_id: { $ref: '#/components/schemas/Uuid' }
+        device:
+          type: object
+          additionalProperties: false
+          required: [id, name, platform]
+          properties:
+            id: { $ref: '#/components/schemas/Uuid' }
+            name: { type: string, maxLength: 80 }
+            platform: { type: string, maxLength: 120 }
+        role: { $ref: '#/components/schemas/ShareRole' }
+        invited_by: { $ref: '#/components/schemas/UserSummary' }
+        expires_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+    InvitationPage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/Invitation' }
+
+    # ---------- terminal sessions ----------
+    TerminalSessionStatus:
+      type: string
+      enum: [starting, active, detached, terminating, terminated, failed, lost]
+    TerminalSession:
+      type: object
+      additionalProperties: false
+      required: [id, device_id, initiating_user, status, label, workspace_id, cols, rows, created_at, last_activity_at, detached_at, ended_at, end_reason, exit_code]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        device_id: { $ref: '#/components/schemas/Uuid' }
+        device_name: { type: string, maxLength: 80 }
+        initiating_user: { $ref: '#/components/schemas/UserSummary' }
+        status: { $ref: '#/components/schemas/TerminalSessionStatus' }
+        label: { type: [string, 'null'], maxLength: 80 }
+        workspace_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        cols: { type: integer, minimum: 1, maximum: 500 }
+        rows: { type: integer, minimum: 1, maximum: 200 }
+        created_at: { type: string, format: date-time }
+        last_activity_at: { type: [string, 'null'], format: date-time }
+        detached_at: { type: [string, 'null'], format: date-time }
+        ended_at: { type: [string, 'null'], format: date-time }
+        end_reason:
+          type: [string, 'null']
+          enum: [exited, terminated, idle_timeout, max_duration, revoked, lost, detach_expired, failed, null]
+        exit_code: { type: [integer, 'null'] }
+    TerminalSessionPage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/TerminalSession' }
+    TerminalGrantRequest:
+      type: object
+      additionalProperties: false
+      required: [cols, rows]
+      properties:
+        cols: { type: integer, minimum: 1, maximum: 500 }
+        rows: { type: integer, minimum: 1, maximum: 200 }
+        cwd: { type: string, minLength: 1, maxLength: 1024, description: Requested working dir; host validates against allowed roots. }
+        label: { type: string, minLength: 1, maxLength: 80 }
+        workspace_id: { $ref: '#/components/schemas/Uuid' }
+    TerminalConnection:
+      type: object
+      additionalProperties: false
+      required: [url, subprotocol, dev_only]
+      properties:
+        url: { type: string, format: uri, maxLength: 320, description: 'wss://<host>/v1/terminal' }
+        subprotocol: { type: string, enum: [dt.terminal.v1] }
+        dev_only: { type: boolean, description: True when the endpoint is a Quick Tunnel (development only). }
+    TerminalGrantResponse:
+      type: object
+      additionalProperties: false
+      required: [session, grant, expires_at, connection]
+      properties:
+        session: { $ref: '#/components/schemas/TerminalSession' }
+        grant:
+          type: string
+          maxLength: 4096
+          description: Compact JWS (typ dt-grant+jwt). Single use; never log.
+        expires_at: { type: string, format: date-time }
+        connection: { $ref: '#/components/schemas/TerminalConnection' }
+
+    # ---------- workspaces ----------
+    WorkspaceTab:
+      type: object
+      additionalProperties: false
+      required: [id, label]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        label: { type: string, minLength: 1, maxLength: 80 }
+        cwd: { type: string, minLength: 1, maxLength: 1024 }
+        session_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+    Workspace:
+      type: object
+      additionalProperties: false
+      required: [id, name, device_id, tabs, created_at, updated_at]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        name: { type: string, minLength: 1, maxLength: 80 }
+        device_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        tabs:
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/WorkspaceTab' }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    WorkspaceWrite:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        device_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        tabs:
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/WorkspaceTab' }
+    WorkspacePatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        device_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        tabs:
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/WorkspaceTab' }
+    WorkspacePage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/Workspace' }
+
+    # ---------- audit / keys ----------
+    AuditEvent:
+      type: object
+      additionalProperties: false
+      required: [id, actor_user_id, device_id, event_type, outcome, created_at, safe_metadata]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        actor_user_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        device_id:
+          oneOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        event_type: { type: string, maxLength: 64, description: See CONTRACT §8 for stable names. }
+        outcome: { type: string, enum: [success, failure, denied] }
+        created_at: { type: string, format: date-time }
+        safe_metadata:
+          type: object
+          additionalProperties: true
+          description: Never contains secrets, tokens, codes, grants or terminal data.
+    AuditEventPage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/AuditEvent' }
+    SigningKey:
+      type: object
+      additionalProperties: false
+      required: [kid, alg, public_key, status, not_before]
+      properties:
+        kid: { type: string, minLength: 1, maxLength: 32, pattern: '^[A-Za-z0-9_-]+$' }
+        alg: { type: string, enum: [EdDSA] }
+        public_key: { $ref: '#/components/schemas/Base64Url' }
+        status: { type: string, enum: [active, retiring] }
+        not_before: { type: string, format: date-time }
+        not_after: { type: [string, 'null'], format: date-time }
+
+    # ---------- host ----------
+    HostPairingCodeRequest:
+      type: object
+      additionalProperties: false
+      required: [public_key, code, platform, hostname, agent_version]
+      properties:
+        public_key: { $ref: '#/components/schemas/Base64Url' }
+        code:
+          type: string
+          pattern: '^[0-9A-HJKMNP-TV-Z]{5}-?[0-9A-HJKMNP-TV-Z]{5}$'
+          description: Crockford base32, 10 chars, optionally `XXXXX-XXXXX`. Never logged.
+        platform: { type: string, minLength: 1, maxLength: 120 }
+        hostname: { type: string, minLength: 1, maxLength: 253 }
+        agent_version: { type: string, minLength: 1, maxLength: 32 }
+    HostPairingCodeResponse:
+      type: object
+      additionalProperties: false
+      required: [device_id, expires_at]
+      properties:
+        device_id: { $ref: '#/components/schemas/Uuid' }
+        expires_at: { type: string, format: date-time }
+    HostEnrollRequest:
+      type: object
+      additionalProperties: false
+      required: [device_id]
+      properties:
+        device_id: { $ref: '#/components/schemas/Uuid' }
+    HostEnrollResponse:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: { type: string, enum: [pending, enrolled] }
+        enrollment:
+          type: string
+          maxLength: 4096
+          description: Compact JWS typ dt-enroll+jwt; present only when status is `enrolled`.
+    HeartbeatHealth:
+      type: object
+      additionalProperties: false
+      required: [control, tunnel, gateway, remote_access]
+      properties:
+        control: { type: string, enum: [ok, degraded] }
+        tunnel: { type: string, enum: [up, down, starting, disabled] }
+        gateway: { type: string, enum: [up, down] }
+        remote_access: { type: string, enum: [enabled, disabled] }
+    HeartbeatRequest:
+      type: object
+      additionalProperties: false
+      required: [agent_version, uptime_s, policy_version_seen, ack_event_ids, health, active_session_count, live_session_ids]
+      properties:
+        agent_version: { type: string, minLength: 1, maxLength: 32 }
+        uptime_s: { type: integer, minimum: 0 }
+        policy_version_seen: { type: integer, minimum: 0 }
+        ack_event_ids:
+          type: array
+          maxItems: 200
+          items: { type: integer, minimum: 1 }
+        health: { $ref: '#/components/schemas/HeartbeatHealth' }
+        active_session_count: { type: integer, minimum: 0, maximum: 1000 }
+        live_session_ids:
+          type: array
+          maxItems: 200
+          items: { $ref: '#/components/schemas/Uuid' }
+    ControlEventType:
+      type: string
+      enum: [device.revoked, session.terminate, grants.revoke_user, policy.refresh]
+    ControlEvent:
+      type: object
+      additionalProperties: false
+      required: [id, type, created_at, data]
+      properties:
+        id: { type: integer, minimum: 1 }
+        type: { $ref: '#/components/schemas/ControlEventType' }
+        created_at: { type: string, format: date-time }
+        data:
+          type: object
+          additionalProperties: false
+          properties:
+            reason: { type: string, maxLength: 120 }
+            session_id: { $ref: '#/components/schemas/Uuid' }
+            user_id: { $ref: '#/components/schemas/Uuid' }
+    HeartbeatResponse:
+      type: object
+      additionalProperties: false
+      required: [server_time, next_heartbeat_in_s, policy, events]
+      properties:
+        server_time: { type: string, format: date-time }
+        next_heartbeat_in_s: { type: integer, enum: [5, 30], description: 5 when the device has live sessions. }
+        policy: { $ref: '#/components/schemas/DevicePolicy' }
+        events:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/ControlEvent' }
+    EndpointUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [url, provider]
+      properties:
+        url: { type: string, format: uri, maxLength: 300 }
+        provider: { $ref: '#/components/schemas/EndpointProvider' }
+    RotateKeyRequest:
+      type: object
+      additionalProperties: false
+      required: [new_public_key, new_key_proof]
+      properties:
+        new_public_key: { $ref: '#/components/schemas/Base64Url' }
+        new_key_proof:
+          allOf:
+            - $ref: '#/components/schemas/Base64Url'
+          description: 'Ed25519 signature by the new key over "DT1-ROTATE\n" + device_id + "\n" + new_public_key.'
+    AuthorizeRequest:
+      type: object
+      additionalProperties: false
+      required: [jti, kind, user_id]
+      properties:
+        jti: { type: string, minLength: 16, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$' }
+        kind: { type: string, enum: [initial, reconnect] }
+        user_id: { $ref: '#/components/schemas/Uuid' }
+    AuthorizeResponse:
+      type: object
+      additionalProperties: false
+      required: [allowed, user_id, role, cols, rows, cwd, policy]
+      properties:
+        allowed: { type: boolean, enum: [true] }
+        user_id: { $ref: '#/components/schemas/Uuid' }
+        role: { type: string, enum: [owner, operator] }
+        cols: { type: integer, minimum: 1, maximum: 500 }
+        rows: { type: integer, minimum: 1, maximum: 200 }
+        cwd: { type: [string, 'null'], maxLength: 1024 }
+        policy: { $ref: '#/components/schemas/DevicePolicy' }
+    SessionEventRequest:
+      type: object
+      additionalProperties: false
+      required: [type, at]
+      properties:
+        type: { type: string, enum: [started, attached, detached, terminated, lost, failed, activity] }
+        at: { type: string, format: date-time }
+        exit_code: { type: [integer, 'null'] }
+        reason:
+          type: string
+          enum: [exited, terminated, idle_timeout, max_duration, revoked, lost, detach_expired, failed]
+        rows: { type: integer, minimum: 1, maximum: 200 }
+        cols: { type: integer, minimum: 1, maximum: 500 }

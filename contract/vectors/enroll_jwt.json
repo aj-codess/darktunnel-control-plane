@@ -1,0 +1,29 @@
+{
+  "description": "Host checks sig, typ, aud == dt-host:<device_id>, sub == device_id, device_key_fp == own fingerprint (no spaces), exp.",
+  "now": 1800000030,
+  "kid": "cp-2026-12",
+  "public_key": "BoUb0R7iL0vaMFNA6lOcUS_uzPdFxgpZWvNZ_m3TFkY",
+  "device_public_key": "cHUG5hPl0kpDCB-VWECU8ZPZIvcyvbTF8nrxZOV-jd8",
+  "claims": {
+    "iss": "https://cp.example.com",
+    "aud": "dt-host:22222222-2222-4222-8222-222222222222",
+    "sub": "22222222-2222-4222-8222-222222222222",
+    "owner_user_id": "44444444-4444-4444-8444-444444444444",
+    "device_key_fp": "eb0bf42c24ecebde0b94",
+    "iat": 1800000000,
+    "exp": 1800000600
+  },
+  "jwt": "eyJhbGciOiJFZERTQSIsInR5cCI6ImR0LWVucm9sbCtqd3QiLCJraWQiOiJjcC0yMDI2LTEyIn0.eyJpc3MiOiJodHRwczovL2NwLmV4YW1wbGUuY29tIiwiYXVkIjoiZHQtaG9zdDoyMjIyMjIyMi0yMjIyLTQyMjItODIyMi0yMjIyMjIyMjIyMjIiLCJzdWIiOiIyMjIyMjIyMi0yMjIyLTQyMjItODIyMi0yMjIyMjIyMjIyMjIiLCJvd25lcl91c2VyX2lkIjoiNDQ0NDQ0NDQtNDQ0NC00NDQ0LTg0NDQtNDQ0NDQ0NDQ0NDQ0IiwiZGV2aWNlX2tleV9mcCI6ImViMGJmNDJjMjRlY2ViZGUwYjk0IiwiaWF0IjoxODAwMDAwMDAwLCJleHAiOjE4MDAwMDA2MDB9.uuvEN01t0IqLErYMFI-y3pC4T_UWP01zwoRGTYcJo5MYU3zBuz80lyDdJLg-bdHrdeiyN45wsGN4dPdWhcagDA",
+  "negative": [
+    {
+      "name": "wrong_fingerprint",
+      "jwt": "eyJhbGciOiJFZERTQSIsInR5cCI6ImR0LWVucm9sbCtqd3QiLCJraWQiOiJjcC0yMDI2LTEyIn0.eyJpc3MiOiJodHRwczovL2NwLmV4YW1wbGUuY29tIiwiYXVkIjoiZHQtaG9zdDoyMjIyMjIyMi0yMjIyLTQyMjItODIyMi0yMjIyMjIyMjIyMjIiLCJzdWIiOiIyMjIyMjIyMi0yMjIyLTQyMjItODIyMi0yMjIyMjIyMjIyMjIiLCJvd25lcl91c2VyX2lkIjoiNDQ0NDQ0NDQtNDQ0NC00NDQ0LTg0NDQtNDQ0NDQ0NDQ0NDQ0IiwiZGV2aWNlX2tleV9mcCI6IjAwMDAwMDAwMDAwMDAwMDAwMDAwIiwiaWF0IjoxODAwMDAwMDAwLCJleHAiOjE4MDAwMDA2MDB9.iKEOyoA3ojPaDPkk6xE4u292Y5ic0_M-a5OIb9ZSW_Cx6d8rxH-GKqJUfYfU7BZuQrsOJFlTGCJBl79pK9PgDA",
+      "expected_rejection": "fingerprint_mismatch"
+    },
+    {
+      "name": "bad_typ",
+      "jwt": "eyJhbGciOiJFZERTQSIsInR5cCI6ImR0LWdyYW50K2p3dCIsImtpZCI6ImNwLTIwMjYtMTIifQ.eyJpc3MiOiJodHRwczovL2NwLmV4YW1wbGUuY29tIiwiYXVkIjoiZHQtaG9zdDoyMjIyMjIyMi0yMjIyLTQyMjItODIyMi0yMjIyMjIyMjIyMjIiLCJzdWIiOiIyMjIyMjIyMi0yMjIyLTQyMjItODIyMi0yMjIyMjIyMjIyMjIiLCJvd25lcl91c2VyX2lkIjoiNDQ0NDQ0NDQtNDQ0NC00NDQ0LTg0NDQtNDQ0NDQ0NDQ0NDQ0IiwiZGV2aWNlX2tleV9mcCI6ImViMGJmNDJjMjRlY2ViZGUwYjk0IiwiaWF0IjoxODAwMDAwMDAwLCJleHAiOjE4MDAwMDA2MDB9.aGgD-eojs6ENaiHLJM31kVUx-ImOh5J_bU4B4cMLjrZaS_K2Wdf3ZbpGdCxVlobWLzcJJlL9-qIcpivy4ifrBw",
+      "expected_rejection": "bad_typ"
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+# Upgrade, rollback, uninstall
+
+**Upgrade** (single instance): take a backup (`scripts/backup.sh`) → deploy the new image → `docker compose run --rm migrate` (or `npm run migrate`) → start the new app. Migrations run under an advisory lock, each in a transaction, and a checksum mismatch of an already-applied file aborts. With several instances: run the migration job once, then roll instances one by one. Write migrations expand/contract style (additive first) so the previous app version keeps working during a rolling deploy.
+**Rollback:** migrations are forward-only (there are no down scripts, deliberately). Roll back the application by redeploying the previous image **only if the schema change was additive**; otherwise restore the pre-upgrade backup (accepting loss of data written since) with the previous image. Always keep the pre-upgrade dump until the new version has been verified.
+**Contract changes** require bumping `contract/VERSION` and updating hosts and clients; do not change schemas silently.
+**Uninstall:** `docker compose down` (add `-v` to delete the database volume), delete `.env`, `secrets/`, backups; revoke devices first if hosts should stop trying (they will receive 401 `device_revoked`). Remove the control-plane pin (`trusted_signing_keys`) from host configs.

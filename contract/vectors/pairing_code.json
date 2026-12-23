@@ -1,0 +1,36 @@
+{
+  "alphabet": "0123456789ABCDEFGHJKMNPQRSTVWXYZ",
+  "description": "normalize(input) -> 10 canonical chars: uppercase, strip '-' and whitespace, map I,L->1 and O->0. Result must be 10 chars of the alphabet else invalid.",
+  "cases": [
+    {
+      "input": "abcde-fghjk",
+      "normalized": "ABCDEFGHJK",
+      "valid": true
+    },
+    {
+      "input": "ABCDE FGHJK",
+      "normalized": "ABCDEFGHJK",
+      "valid": true
+    },
+    {
+      "input": "  7m3q9-x2v4t ",
+      "normalized": "7M3Q9X2V4T",
+      "valid": true
+    },
+    {
+      "input": "IL0O1-ilo01",
+      "normalized": "1100110011",
+      "valid": true
+    },
+    {
+      "input": "ABCDE-FGHJ",
+      "normalized": "ABCDEFGHJ",
+      "valid": false
+    },
+    {
+      "input": "ABCDE-FGHJU",
+      "normalized": "ABCDEFGHJU",
+      "valid": false
+    }
+  ]
+}

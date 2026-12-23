@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://darktunnel.invalid/contract/v1/enroll-claims.schema.json",
+  "title": "Enrollment JWT claims (typ dt-enroll+jwt, alg EdDSA). exp - iat == 600.",
+  "type": "object", "additionalProperties": false,
+  "required": ["iss", "aud", "sub", "owner_user_id", "device_key_fp", "iat", "exp"],
+  "properties": {
+    "iss": {"type": "string", "minLength": 1, "maxLength": 256},
+    "aud": {"type": "string", "pattern": "^dt-host:[0-9a-fA-F-]{36}$"},
+    "sub": {"type": "string", "format": "uuid", "description": "device_id"},
+    "owner_user_id": {"type": "string", "format": "uuid"},
+    "device_key_fp": {"type": "string", "pattern": "^[0-9a-f]{20}$", "description": "Fingerprint without spaces."},
+    "iat": {"type": "integer", "minimum": 0},
+    "exp": {"type": "integer", "minimum": 0}
+  }
+}
